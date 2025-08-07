@@ -4,10 +4,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import plotly.express as px
+from prophet import Prophet
+from prophet.plot import plot_plotly
 
 # Set up the page
 st.set_page_config(page_title="Telangana Clothes Demand & Supply by Brand", layout="wide")
-st.title("🧥 Telangana Clothes Demand & Supply - Month & Brand Analysis")
+st.title("🧵 Telangana Clothes Demand & Supply - Month & Brand Analysis")
 
 # Load dataset
 @st.cache_data
@@ -70,9 +72,41 @@ st.area_chart(filtered.set_index("Month")[["Demand", "Supply"]])
 
 # Interactive filters
 st.subheader("🔎 Explore Brand & Month Data")
-brand = st.selectbox("Select Brand", df["Brand"].unique())
-month = st.selectbox("Select Month", df["Month"].unique())
+brand = st.selectbox("Select Brand", df["Brand"].unique(), key="brand_select")
+month = st.selectbox("Select Month", df["Month"].unique(), key="month_select")
 filtered_data = df[(df["Brand"] == brand) & (df["Month"] == month)]
 st.write(f"**Demand & Supply for {brand} in {month}:**")
 st.write(filtered_data)
 
+# Forecast using Prophet
+st.subheader("📈 Forecast Future Demand (Prophet)")
+
+# Prepare data for Prophet
+brand_monthly = df[df["Brand"] == selected_brand].groupby("Month")[["Demand"]].sum().reset_index()
+
+# Sort months correctly
+month_order = ['January', 'February', 'March', 'April', 'May', 'June',
+               'July', 'August', 'September', 'October', 'November', 'December']
+brand_monthly["Month"] = pd.Categorical(brand_monthly["Month"], categories=month_order, ordered=True)
+brand_monthly = brand_monthly.sort_values("Month")
+
+# Convert to Prophet format
+prophet_df = brand_monthly.copy()
+prophet_df["ds"] = pd.to_datetime("2025-" + (brand_monthly.index+1).astype(str) + "-01")
+prophet_df["y"] = prophet_df["Demand"]
+prophet_df = prophet_df[["ds", "y"]]
+
+# Fit model
+model = Prophet()
+model.fit(prophet_df)
+
+# Forecast 12 months
+future = model.make_future_dataframe(periods=12, freq='MS')
+forecast = model.predict(future)
+
+# Show forecast
+st.markdown(f"#### 🔮 Demand Forecast for **{selected_brand}**")
+fig_forecast = plot_plotly(model, forecast)
+st.plotly_chart(fig_forecast)
+
+# End
